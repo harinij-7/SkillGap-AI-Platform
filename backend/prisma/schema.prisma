@@ -1,0 +1,243 @@
+// Prisma Schema for SkillGap AI Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id           String            @id @default(uuid())
+  email        String            @unique
+  passwordHash String
+  role         String            // "CANDIDATE" | "COMPANY" | "ADMIN"
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  candidate    CandidateProfile?
+  company      CompanyProfile?
+  notifications Notification[]
+}
+
+model CandidateProfile {
+  id             String           @id @default(uuid())
+  userId         String           @unique
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName       String
+  phone          String?
+  location       String?
+  education      String?
+  college        String?
+  graduationYear Int?
+  linkedinUrl    String?
+  githubUrl      String?
+  portfolioUrl   String?
+  bio            String?
+  desiredRole    String?          @default("Software Engineer")
+  overallScore   Int?             @default(75)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  skills         CandidateSkill[]
+  resumes        Resume[]
+  applications   Application[]
+  savedJobs      SavedJob[]
+  roadmaps       CareerRoadmap[]
+  interviews     Interview[]
+}
+
+model CompanyProfile {
+  id                 String       @id @default(uuid())
+  userId             String       @unique
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName        String
+  officialEmail      String
+  phone              String?
+  website            String?
+  industry           String?
+  companySize        String?
+  location           String?
+  description        String?
+  logoUrl            String?
+  verificationStatus String       @default("UNDER_REVIEW") // "NOT_VERIFIED" | "UNDER_REVIEW" | "VERIFIED" | "REJECTED"
+  verificationDocs   String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  jobs               Job[]
+  interviews         Interview[]
+}
+
+model Skill {
+  id       String           @id @default(uuid())
+  name     String           @unique
+  category String           // "PROGRAMMING" | "WEB" | "DATABASE" | "CLOUD" | "AIML" | "TOOLS" | "SOFT_SKILLS"
+  icon     String?
+
+  candidates CandidateSkill[]
+}
+
+model CandidateSkill {
+  id          String           @id @default(uuid())
+  candidateId String
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  skillId     String?
+  skill       Skill?           @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  skillName   String
+  category    String           @default("PROGRAMMING")
+  proficiency String           @default("INTERMEDIATE") // "BEGINNER" | "INTERMEDIATE" | "ADVANCED"
+  source      String           @default("MANUAL") // "MANUAL" | "RESUME" | "BOTH"
+  createdAt   DateTime         @default(now())
+}
+
+model Resume {
+  id              String           @id @default(uuid())
+  candidateId     String
+  candidate       CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  fileName        String
+  fileUrl         String
+  fileType        String
+  rawText         String?
+  parsedData      String?          // JSON stringified parsed sections
+  overallScore    Int              @default(70)
+  skillsScore     Int              @default(18)
+  expScore        Int              @default(15)
+  projScore       Int              @default(15)
+  eduScore        Int              @default(12)
+  formatScore     Int              @default(6)
+  atsScore        Int              @default(4)
+  strengths       String?          // JSON array string
+  weaknesses      String?          // JSON array string
+  recommendations String?          // JSON array string
+  createdAt       DateTime         @default(now())
+
+  applications    Application[]
+}
+
+model Job {
+  id              String           @id @default(uuid())
+  companyId       String
+  company         CompanyProfile   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title           String
+  description     String
+  responsibilities String?
+  experience      String?          // e.g., "0-2 years", "3-5 years"
+  education       String?          // e.g., "B.Tech / B.E."
+  salaryMin       Int?
+  salaryMax       Int?
+  currency        String           @default("USD")
+  location        String
+  remoteType      String           @default("HYBRID") // "REMOTE" | "HYBRID" | "ON_SITE"
+  employmentType  String           @default("FULL_TIME") // "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERNSHIP"
+  deadline        DateTime?
+  status          String           @default("ACTIVE") // "ACTIVE" | "CLOSED" | "DRAFT"
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  jobSkills       JobSkill[]
+  applications    Application[]
+  savedJobs       SavedJob[]
+}
+
+model JobSkill {
+  id         String   @id @default(uuid())
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skillName  String
+  isRequired Boolean  @default(true)
+}
+
+model Application {
+  id           String            @id @default(uuid())
+  candidateId  String
+  candidate    CandidateProfile  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId        String
+  job          Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  resumeId     String?
+  resume       Resume?           @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  coverLetter  String?
+  status       String            @default("APPLIED") // "APPLIED" | "UNDER_REVIEW" | "SHORTLISTED" | "INTERVIEW" | "ACCEPTED" | "REJECTED"
+  matchScore   Int               @default(80)
+  appliedAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  feedback     RejectionFeedback?
+  interviews   Interview[]
+}
+
+model RejectionFeedback {
+  id               String      @id @default(uuid())
+  applicationId    String      @unique
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  reasonCategory   String      // "Missing Technical Skills" | "Insufficient Experience" | "Education Mismatch" | "Location Mismatch" | "Other"
+  customNotes      String?
+  missingSkills    String?     // JSON array string
+  improvementPlan  String?     // AI generated roadmap text/JSON
+  createdAt        DateTime    @default(now())
+}
+
+model Interview {
+  id            String           @id @default(uuid())
+  applicationId String
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  candidateId   String
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  companyId     String
+  company       CompanyProfile   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  scheduledAt   DateTime
+  interviewType String           @default("TECHNICAL") // "TECHNICAL" | "HR" | "SYSTEM_DESIGN" | "BEHAVIORAL"
+  meetingLink   String?
+  notes         String?
+  status        String           @default("SCHEDULED") // "SCHEDULED" | "COMPLETED" | "CANCELLED"
+  createdAt     DateTime         @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("SYSTEM") // "SYSTEM" | "APPLICATION" | "INTERVIEW" | "MATCH" | "VERIFICATION"
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+}
+
+model SavedJob {
+  id          String           @id @default(uuid())
+  candidateId String
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  savedAt     DateTime         @default(now())
+
+  @@unique([candidateId, jobId])
+}
+
+model CareerRoadmap {
+  id              String        @id @default(uuid())
+  candidateId     String
+  candidate       CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  targetRole      String
+  overallProgress Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  tasks           RoadmapTask[]
+}
+
+model RoadmapTask {
+  id          String        @id @default(uuid())
+  roadmapId   String
+  roadmap     CareerRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  weekNumber  Int
+  title       String
+  description String
+  skillName   String
+  isCompleted Boolean       @default(false)
+  resources   String?       // JSON string
+}
